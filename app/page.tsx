@@ -6,17 +6,21 @@ import HintBar from "@/components/HintBar";
 import LetterPool from "@/components/LetterPool";
 import {
   type Chain,
+  type Lang,
   HINT_ORDER,
   TOTAL_HINTS,
-  TOTAL_ROUNDS,
   carriedMask,
   pickDistractorToRemove,
   randomChain,
+  totalRoundsFor,
 } from "@/lib/game";
+import { LANG_NAMES, STRINGS } from "@/lib/i18n";
 
 type Status = "playing" | "correct" | "wrong";
+const LANGS: Lang[] = ["en", "es"];
 
 export default function Page() {
+  const [lang, setLang] = useState<Lang>("en");
   // Chosen after mount so the server and client markup agree.
   const [chain, setChain] = useState<Chain | null>(null);
   const [round, setRound] = useState(0);
@@ -26,18 +30,20 @@ export default function Page() {
   const [status, setStatus] = useState<Status>("playing");
   const [won, setWon] = useState(false);
 
+  const t = STRINGS[lang];
+  const totalRounds = totalRoundsFor(lang);
   const level = chain?.levels[round] ?? null;
 
   // Pending "advance to the next round" timer, so restarting mid-celebration
   // cannot drop us into a round of the old chain.
   const advanceTimer = useRef<number | null>(null);
 
-  const startGame = useCallback(() => {
+  const startGame = useCallback((forLang: Lang) => {
     if (advanceTimer.current !== null) {
       window.clearTimeout(advanceTimer.current);
       advanceTimer.current = null;
     }
-    const next = randomChain();
+    const next = randomChain(forLang);
     setChain(next);
     setRound(0);
     setSlots(new Array(next.levels[0].answer.length).fill(null));
@@ -48,8 +54,9 @@ export default function Page() {
   }, []);
 
   useEffect(() => {
-    startGame();
-  }, [startGame]);
+    startGame(lang);
+    document.documentElement.lang = lang;
+  }, [lang, startGame]);
 
   const carried = useMemo(() => (level ? carriedMask(level) : []), [level]);
   const usedIndices = useMemo(
@@ -140,7 +147,7 @@ export default function Page() {
     }
 
     setStatus("correct");
-    const isLast = round === TOTAL_ROUNDS - 1;
+    const isLast = round === totalRounds - 1;
     // Deliberately not cleaned up on re-run: setting the status above retriggers
     // this effect, and a cleanup would cancel the advance before it fires.
     advanceTimer.current = window.setTimeout(() => {
@@ -155,7 +162,7 @@ export default function Page() {
       setRemoved([]);
       setStatus("playing");
     }, 900);
-  }, [chain, level, round, slots, status, won]);
+  }, [chain, level, round, slots, status, totalRounds, won]);
 
   // Drop any pending advance if the component goes away.
   useEffect(() => {
@@ -243,19 +250,38 @@ export default function Page() {
   if (!chain || !level) {
     return (
       <main className="grid min-h-screen place-items-center">
-        <p style={{ color: "var(--muted)" }}>Loading…</p>
+        <p style={{ color: "var(--muted)" }}>{t.loading}</p>
       </main>
     );
   }
 
-  const solved = chain.words.slice(0, won ? TOTAL_ROUNDS : round);
+  const solved = chain.words.slice(0, won ? totalRounds : round);
 
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center gap-7 px-4 py-8">
+      <div className="flex gap-2" role="group" aria-label="Language">
+        {LANGS.map((l) => (
+          <button
+            key={l}
+            type="button"
+            onClick={() => setLang(l)}
+            aria-pressed={lang === l}
+            className="rounded-full border-2 px-3 py-1 text-xs font-semibold uppercase tracking-wide transition hover:brightness-125"
+            style={{
+              borderColor: "var(--gray-tile-border)",
+              background: lang === l ? "var(--panel)" : "transparent",
+              opacity: lang === l ? 1 : 0.6,
+            }}
+          >
+            {LANG_NAMES[l]}
+          </button>
+        ))}
+      </div>
+
       <header className="text-center">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">WordGame</h1>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t.title}</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Every letter of your answer carries into the next round, plus one new one.
+          {t.subtitle}
         </p>
       </header>
 
@@ -281,27 +307,27 @@ export default function Page() {
       {won ? (
         <section className="flex flex-col items-center gap-4 text-center">
           <h2 className="text-xl font-bold" style={{ color: "var(--correct)" }}>
-            Chain complete
+            {t.chainComplete}
           </h2>
           <p className="text-sm" style={{ color: "var(--muted)" }}>
-            You finished all {TOTAL_ROUNDS} rounds using {hintsUsed} of {TOTAL_HINTS} hints.
+            {t.finished(totalRounds, hintsUsed, TOTAL_HINTS)}
           </p>
           <button
             type="button"
-            onClick={startGame}
+            onClick={() => startGame(lang)}
             className="rounded-full border-2 px-6 py-2 text-sm font-semibold uppercase tracking-wide transition hover:brightness-125"
             style={{ borderColor: "var(--correct)", background: "var(--panel)" }}
           >
-            Play again
+            {t.playAgain}
           </button>
         </section>
       ) : (
         <>
           <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: "var(--muted)" }}>
-            Round {round + 1} of {TOTAL_ROUNDS} — {level.answer.length} letters
+            {t.round(round + 1, totalRounds, level.answer.length)}
           </p>
 
-          <Board slots={slots} status={status} onRemove={removeSlot} />
+          <Board slots={slots} status={status} onRemove={removeSlot} t={t} />
 
           <LetterPool
             pool={level.pool}
@@ -313,20 +339,18 @@ export default function Page() {
           />
 
           <p className="h-4 text-xs" style={{ color: status === "wrong" ? "var(--wrong)" : "var(--muted)" }}>
-            {status === "wrong"
-              ? "Not the word we're after — change a letter."
-              : "Tap letters or use your keyboard. Backspace to undo."}
+            {status === "wrong" ? t.wrong : t.helpPlaying}
           </p>
 
-          <HintBar hintsUsed={hintsUsed} disabled={status === "correct"} onHint={useHint} />
+          <HintBar lang={lang} hintsUsed={hintsUsed} disabled={status === "correct"} onHint={useHint} />
 
           <button
             type="button"
-            onClick={startGame}
+            onClick={() => startGame(lang)}
             className="text-xs underline underline-offset-4 transition hover:brightness-125"
             style={{ color: "var(--muted)" }}
           >
-            New chain
+            {t.newChain}
           </button>
         </>
       )}

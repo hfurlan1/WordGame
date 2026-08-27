@@ -7,13 +7,19 @@ export type Slot = {
   locked: boolean;
 };
 
+type Strings = {
+  emptySlot: string;
+  letterRemove: (letter: string) => string;
+};
+
 type Props = {
   slots: (Slot | null)[];
   status: "playing" | "correct" | "wrong";
   onRemove: (slotIndex: number) => void;
+  t: Strings;
 };
 
-export default function Board({ slots, status, onRemove }: Props) {
+export default function Board({ slots, status, onRemove, t }: Props) {
   return (
     <div
       className={`flex justify-center gap-2 ${status === "wrong" ? "shake" : ""}`}
@@ -37,7 +43,7 @@ export default function Board({ slots, status, onRemove }: Props) {
             type="button"
             disabled={!filled || slot.locked || status === "correct"}
             onClick={() => onRemove(i)}
-            aria-label={filled ? `Letter ${slot.letter.toUpperCase()}, tap to remove` : "Empty slot"}
+            aria-label={filled ? t.letterRemove(slot.letter.toUpperCase()) : t.emptySlot}
             className={`grid h-14 w-12 place-items-center rounded-md border-2 text-2xl font-bold uppercase transition-colors sm:h-16 sm:w-14 sm:text-3xl ${
               filled && !slot.locked && status !== "correct"
                 ? "cursor-pointer hover:brightness-125"

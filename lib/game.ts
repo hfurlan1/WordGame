@@ -1,13 +1,12 @@
-import chainsData from "./chains.json";
+import chainsEn from "./chains.json";
+import chainsEs from "./chains.es.json";
+
+export type Lang = "en" | "es";
 
 export type Level = {
-  /** The one word that counts as correct for this round. */
   answer: string;
-  /** Three letters that are not in the answer. */
   distractors: string[];
-  /** Letters of the previous answer, sorted. Empty on round 1. */
   carried: string[];
-  /** answer letters + distractors, pre-shuffled at generation time. */
   pool: string[];
 };
 
@@ -25,24 +24,41 @@ export type ChainsFile = {
   chains: Chain[];
 };
 
-const data = chainsData as ChainsFile;
+const DATA: Record<Lang, ChainsFile> = {
+  en: chainsEn as ChainsFile,
+  es: chainsEs as ChainsFile,
+};
 
-export const CHAINS = data.chains;
-export const TOTAL_ROUNDS = data.maxLen - data.minLen + 1;
+export function chainsFor(lang: Lang): Chain[] {
+  return DATA[lang].chains;
+}
+
+export function totalRoundsFor(lang: Lang): number {
+  const d = DATA[lang];
+  return d.maxLen - d.minLen + 1;
+}
+
 export const TOTAL_HINTS = 3;
 
-/** The three hints, in the fixed order the board specified. */
 export type HintKind = "remove-distractor" | "first-letter" | "second-letter";
 export const HINT_ORDER: HintKind[] = ["remove-distractor", "first-letter", "second-letter"];
 
-export const HINT_LABELS: Record<HintKind, string> = {
-  "remove-distractor": "Remove a distractor",
-  "first-letter": "Reveal the first letter",
-  "second-letter": "Reveal the second letter",
+export const HINT_LABELS: Record<Lang, Record<HintKind, string>> = {
+  en: {
+    "remove-distractor": "Remove a distractor",
+    "first-letter": "Reveal the first letter",
+    "second-letter": "Reveal the second letter",
+  },
+  es: {
+    "remove-distractor": "Quitar una letra señuelo",
+    "first-letter": "Revelar la primera letra",
+    "second-letter": "Revelar la segunda letra",
+  },
 };
 
-export function randomChain(): Chain {
-  return CHAINS[Math.floor(Math.random() * CHAINS.length)];
+export function randomChain(lang: Lang): Chain {
+  const chains = chainsFor(lang);
+  return chains[Math.floor(Math.random() * chains.length)];
 }
 
 /**
